@@ -222,7 +222,7 @@ export default function Home() {
 	}
 
 	function getClientProfilePath(client: Client) {
-		return `/clients/${client.registrationNumber || client.id}`;
+		return `/clients/${client.id}`;
 	}
 
 	function handleTabChange(newTab: 'active' | 'finished' | 'archive') {

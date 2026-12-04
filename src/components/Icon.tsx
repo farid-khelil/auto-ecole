@@ -9,6 +9,7 @@ export type IconName =
   | 'check'
   | 'clock'
   | 'close'
+  | 'copy'
   | 'document'
   | 'download'
   | 'edit'
@@ -48,6 +49,7 @@ export default function Icon({ name, size = '1em', ...props }: IconProps) {
     check: <path d="m5 12 4.2 4.2L19 6.5" />,
     clock: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3.5 2" /></>,
     close: <path d="m6 6 12 12M18 6 6 18" />,
+    copy: <><rect x="9" y="9" width="13" height="13" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></>,
     document: <><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" /><path d="M14 2v6h6M8 13h8M8 17h6" /></>,
     download: <><path d="M12 3v12M7 10l5 5 5-5M5 21h14" /></>,
     edit: <><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z" /></>,

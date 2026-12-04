@@ -21,18 +21,22 @@ export interface CandidatesListRecord {
  * resolving it here prevents stale stages, phone numbers, or addresses in a
  * list from disagreeing with the client profile.
  */
+function findMatchingClient(candidate: Client, allClients: Client[]): Client | undefined {
+  return (
+    allClients.find((client) => String(client.id) === String(candidate.id)) ||
+    (candidate.registrationNumber
+      ? allClients.find((client) => client.registrationNumber === candidate.registrationNumber)
+      : undefined)
+  );
+}
+
 export function getCurrentCandidates(
   record: CandidatesListRecord,
   allClients: Client[] = [],
 ): Client[] {
   if (allClients.length === 0) return record.candidates || [];
 
-  return (record.candidates || []).map((candidate) =>
-    allClients.find((client) =>
-      String(client.id) === String(candidate.id) ||
-      Boolean(candidate.registrationNumber && client.registrationNumber === candidate.registrationNumber),
-    ) || candidate,
-  );
+  return (record.candidates || []).map((candidate) => findMatchingClient(candidate, allClients) || candidate);
 }
 
 /**
@@ -180,12 +184,7 @@ export function getCandidateLastExamDate(
   allLists: CandidatesListRecord[] = [],
   allClients: Client[] = []
 ): string {
-  const fullClient =
-    allClients.find(
-      (c) =>
-        String(c.id) === String(candidate.id) ||
-        (candidate.registrationNumber && c.registrationNumber === candidate.registrationNumber)
-    ) || candidate;
+  const fullClient = findMatchingClient(candidate, allClients) || candidate;
 
   const currentExamDate = record.examDate?.trim();
   const candidateExamDates: string[] = [];
@@ -243,12 +242,7 @@ export function isCandidateFirstExam(
   allLists: CandidatesListRecord[] = [],
   allClients: Client[] = []
 ): boolean {
-  const fullClient =
-    allClients.find(
-      (c) =>
-        String(c.id) === String(candidate.id) ||
-        Boolean(candidate.registrationNumber && c.registrationNumber === candidate.registrationNumber)
-    ) || candidate;
+  const fullClient = findMatchingClient(candidate, allClients) || candidate;
 
   // 1. Stage check: anyone whose stage is beyond "قانون المرور" (e.g. مناورات, سياقة عامة, منتهي)
   // has already taken at least one exam previously.

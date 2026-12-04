@@ -1326,7 +1326,7 @@ export default function PaymentsPage() {
                   <option value="">اختر المترشح...</option>
                   {clients.map((c) => (
                     <option key={c.id} value={c.id}>
-                      {c.name} ({formatCurrency(Number(c.paidAmount ?? 0))} / {formatCurrency(Number(c.totalAmount ?? 35000))})
+                      {c.name} — صنف {c.training || 'B'} ({formatCurrency(Number(c.paidAmount ?? 0))} / {formatCurrency(Number(c.totalAmount ?? 35000))})
                     </option>
                   ))}
                 </select>

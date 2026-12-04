@@ -32,6 +32,7 @@ export type ProfileHeaderProps = {
   onTabChange: (tab: MainTab) => void;
   onPhotoUpload: (photoDataUrl: string) => void;
   onPhotoRemove: () => void;
+  onDuplicateClient?: () => void;
   onDeleteClient?: () => void;
 };
 
@@ -59,6 +60,7 @@ export default function ProfileHeader({
   onTabChange,
   onPhotoUpload,
   onPhotoRemove,
+  onDuplicateClient,
   onDeleteClient,
 }: ProfileHeaderProps) {
   const photoInputRef = useRef<HTMLInputElement>(null);
@@ -212,7 +214,29 @@ export default function ProfileHeader({
             </button>
           )}
           {!isEditing ? (
-            <button className="button" type="button" onClick={onStartEditing}>تعديل الملف</button>
+            <>
+              <button className="button" type="button" onClick={onStartEditing}>تعديل الملف</button>
+              {onDuplicateClient && (
+                <button
+                  className="button"
+                  type="button"
+                  aria-label="تكرار الملف"
+                  title="تكرار الملف — إنشاء ملف جديد معبأ بالمعلومات الشخصية لهذا المتدرب"
+                  onClick={onDuplicateClient}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    padding: '10px 12px',
+                    backgroundColor: '#facc15',
+                    color: '#14151a',
+                    borderColor: '#eab308',
+                  }}
+                >
+                  <Icon name="copy" size={18} />
+                </button>
+              )}
+            </>
           ) : (
             <>
               <button className="button primary" type="button" onClick={onSaveChanges} disabled={isSaving || !isDirty}>

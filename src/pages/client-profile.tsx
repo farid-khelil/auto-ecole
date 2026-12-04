@@ -298,6 +298,11 @@ export default function ClientProfile() {
 		}
 	}
 
+	function handleDuplicateClient() {
+		if (!client) return;
+		navigate('/clients/new', { state: { duplicateFrom: client } });
+	}
+
 	if (!client || !draft) {
 		return (
 			<main className="profile-page" dir="rtl" lang="ar">
@@ -636,6 +641,7 @@ export default function ClientProfile() {
 					onTabChange={setActiveMainTab}
 					onPhotoUpload={handlePhotoUpload}
 					onPhotoRemove={handlePhotoRemove}
+					onDuplicateClient={handleDuplicateClient}
 					onDeleteClient={handleDeleteClient}
 				/>
 

@@ -1,8 +1,8 @@
-import React, { FormEvent, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import React, { FormEvent, useEffect, useRef, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import Sidebar from '../components/Sidebar.tsx';
 import Icon from '../components/Icon.tsx';
-import { clientService, TRAINING_STAGES } from '../services/clients';
+import { clientService, TRAINING_STAGES, type Client } from '../services/clients';
 import { printMedicalCertificate } from '../services/medical-cert';
 import '../styles/add-client.css';
 import logoImg from '../assets/logo.png';
@@ -17,23 +17,94 @@ const clientDocuments = [
 
 const parentalAuthorization = { id: 'parental-authorization', title: 'تصريح أبوي' };
 
+function getTodayDateString(): string {
+	const now = new Date();
+	return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+}
+
+function splitFullNameForForm(fullName?: string): { firstName: string; lastName: string } {
+	const trimmed = (fullName || '').trim();
+	if (!trimmed || trimmed === 'بدون اسم') return { firstName: '', lastName: '' };
+	const parts = trimmed.split(/\s+/);
+	if (parts.length === 1) return { firstName: parts[0], lastName: '' };
+	if (parts.length > 2 && parts[0] === 'عبد') {
+		return { firstName: `${parts[0]} ${parts[1]}`, lastName: parts.slice(2).join(' ') };
+	}
+	if (parts.length > 2 && ['بن', 'أيت', 'بو', 'بل', 'ابن'].includes(parts[parts.length - 2])) {
+		return { firstName: parts.slice(0, -2).join(' '), lastName: parts.slice(-2).join(' ') };
+	}
+	return { firstName: parts[0], lastName: parts.slice(1).join(' ') };
+}
+
+function parseDuplicateBirthDate(value?: string): { birthDate: string; isYearOnly: boolean } {
+	const trimmed = (value || '').trim();
+	if (!trimmed) return { birthDate: '', isYearOnly: false };
+	if (/^\d{4}$/.test(trimmed)) return { birthDate: trimmed, isYearOnly: true };
+	const xxMatch = trimmed.match(/^(?:xx|XX|00)[/-](?:xx|XX|00)[/-](\d{4})$/);
+	if (xxMatch) return { birthDate: xxMatch[1], isYearOnly: true };
+	return { birthDate: trimmed, isYearOnly: false };
+}
+
 export default function AddClient() {
+	const location = useLocation();
 	const navigate = useNavigate();
+	const duplicateFrom = (location.state as { duplicateFrom?: Client } | null)?.duplicateFrom;
+	const initialName = splitFullNameForForm(duplicateFrom?.name);
+	const initialBirth = parseDuplicateBirthDate(duplicateFrom?.birthDate);
+
 	const [saved, setSaved] = useState(false);
 	const [saveError, setSaveError] = useState('');
 	const [isSaving, setIsSaving] = useState(false);
-	const [receivedDocuments, setReceivedDocuments] = useState<string[]>([]);
+	const [firstName, setFirstName] = useState(initialName.firstName);
+	const [lastName, setLastName] = useState(initialName.lastName);
+	const [phone, setPhone] = useState(duplicateFrom?.phone || '');
+	const [birthDate, setBirthDate] = useState(initialBirth.birthDate);
+	const [isYearOnlyBirthDate, setIsYearOnlyBirthDate] = useState(initialBirth.isYearOnly);
+	const [birthPlace, setBirthPlace] = useState(duplicateFrom?.birthPlace || '');
+	const [email, setEmail] = useState(duplicateFrom?.email || '');
+	const [address, setAddress] = useState(duplicateFrom?.address || '');
+	const [photo, setPhoto] = useState<string>(duplicateFrom?.photo || duplicateFrom?.attendance?.photo || '');
+	const [obtainedCategories, setObtainedCategories] = useState<string[]>(
+		() => [...(duplicateFrom?.obtainedCategories || [])],
+	);
+
+	// Course/enrollment fields always start fresh when creating or duplicating a client profile
+	const [registrationNumber, setRegistrationNumber] = useState('');
+	const [training, setTraining] = useState('B');
+	const [startDate, setStartDate] = useState(getTodayDateString);
 	const [stage, setStage] = useState<string>('قانون المرور');
-	const [obtainedCategories, setObtainedCategories] = useState<string[]>([]);
-	const [birthDate, setBirthDate] = useState('');
-	const [isYearOnlyBirthDate, setIsYearOnlyBirthDate] = useState(false);
 	const [paidAmount, setPaidAmount] = useState<number>(0);
 	const [totalAmount, setTotalAmount] = useState<number>(35000);
+	const [receivedDocuments, setReceivedDocuments] = useState<string[]>([]);
+
 	const [isGeneratingMedicalCertificate, setIsGeneratingMedicalCertificate] = useState(false);
 	const [medicalCertificateFeedback, setMedicalCertificateFeedback] = useState('');
-	const [photo, setPhoto] = useState<string>('');
 	const formRef = useRef<HTMLFormElement>(null);
 	const photoInputRef = useRef<HTMLInputElement>(null);
+
+	useEffect(() => {
+		const nextName = splitFullNameForForm(duplicateFrom?.name);
+		const nextBirth = parseDuplicateBirthDate(duplicateFrom?.birthDate);
+		setFirstName(nextName.firstName);
+		setLastName(nextName.lastName);
+		setPhone(duplicateFrom?.phone || '');
+		setBirthDate(nextBirth.birthDate);
+		setIsYearOnlyBirthDate(nextBirth.isYearOnly);
+		setBirthPlace(duplicateFrom?.birthPlace || '');
+		setEmail(duplicateFrom?.email || '');
+		setAddress(duplicateFrom?.address || '');
+		setPhoto(duplicateFrom?.photo || duplicateFrom?.attendance?.photo || '');
+		setObtainedCategories([...(duplicateFrom?.obtainedCategories || [])]);
+		setRegistrationNumber('');
+		setTraining('B');
+		setStartDate(getTodayDateString());
+		setStage('قانون المرور');
+		setPaidAmount(0);
+		setTotalAmount(35000);
+		setReceivedDocuments([]);
+		setSaved(false);
+		setSaveError('');
+	}, [duplicateFrom, location.key]);
 
 	function handlePhotoSelect(e: React.ChangeEvent<HTMLInputElement>) {
 		const file = e.target.files && e.target.files[0];
@@ -77,21 +148,18 @@ export default function AddClient() {
 		event.preventDefault();
 		setSaveError('');
 		setIsSaving(true);
-		const formData = new FormData(event.currentTarget);
-		const firstName = String(formData.get('firstName') || '').trim();
-		const lastName = String(formData.get('lastName') || '').trim();
-		const fullName = `${firstName} ${lastName}`.trim();
+		const fullName = `${firstName.trim()} ${lastName.trim()}`.trim();
 		const clientData = {
-			registrationNumber: String(formData.get('registrationNumber') || '').trim() || undefined,
+			registrationNumber: registrationNumber.trim() || undefined,
 			name: fullName || 'بدون اسم',
-			phone: String(formData.get('phone') || '').trim(),
-			birthDate: String(formData.get('birthDate') || ''),
-			birthPlace: String(formData.get('birthPlace') || ''),
-			email: String(formData.get('email') || ''),
-			address: String(formData.get('address') || ''),
-			training: String(formData.get('training') || 'B'),
+			phone: phone.trim(),
+			birthDate,
+			birthPlace,
+			email,
+			address,
+			training: training || 'B',
 			obtainedCategories,
-			registrationDate: String(formData.get('startDate') || '') || today,
+			registrationDate: startDate || today,
 			receivedDocuments,
 			documents: documentsForClient,
 			paidAmount: Number(paidAmount || 0),
@@ -103,7 +171,7 @@ export default function AddClient() {
 			const client = await clientService.create(clientData);
 			setSaved(true);
 			window.setTimeout(
-				() => navigate(`/clients/${clientData.registrationNumber || client.id}`, { state: clientData }),
+				() => navigate(`/clients/${client.id}`),
 				650
 			);
 		} catch (error) {
@@ -121,12 +189,11 @@ export default function AddClient() {
 		const form = formRef.current;
 		if (!form) return;
 
-		const formData = new FormData(form);
-		const firstName = String(formData.get('firstName') || '').trim();
-		const lastName = String(formData.get('lastName') || '').trim();
-		if (!firstName || !lastName) {
+		const trimmedFirst = firstName.trim();
+		const trimmedLast = lastName.trim();
+		if (!trimmedFirst || !trimmedLast) {
 			setMedicalCertificateFeedback('يرجى إدخال الاسم واللقب أولاً لإنشاء الشهادة الطبية.');
-			const nameInput = form.elements.namedItem(firstName ? 'lastName' : 'firstName');
+			const nameInput = form.elements.namedItem(trimmedFirst ? 'lastName' : 'firstName');
 			if (nameInput instanceof HTMLInputElement) nameInput.focus();
 			return;
 		}
@@ -135,13 +202,13 @@ export default function AddClient() {
 		setIsGeneratingMedicalCertificate(true);
 		try {
 			await printMedicalCertificate({
-				lastName,
-				firstName,
-				birthDate: String(formData.get('birthDate') || ''),
-				birthPlace: String(formData.get('birthPlace') || ''),
-				address: String(formData.get('address') || ''),
-				phone: String(formData.get('phone') || ''),
-				email: String(formData.get('email') || ''),
+				lastName: trimmedLast,
+				firstName: trimmedFirst,
+				birthDate,
+				birthPlace,
+				address,
+				phone,
+				email,
 			});
 
 			setMedicalCertificateFeedback('تم إرسال الشهادة الطبية للطباعة بنجاح.');
@@ -172,6 +239,15 @@ export default function AddClient() {
 					</div>
 					<p>أدخل معلومات المتدرب، المدفوعات ومرحلة التكوين لإنشاء ملفه ومتابعة تكوينه.</p>
 				</div>
+				{duplicateFrom && (
+					<div className="duplicate-banner" role="status">
+						<Icon name="copy" size={18} />
+						<div>
+							<strong>تكرار بيانات المتدرب: {duplicateFrom.name}</strong>
+							<span>تم تعبئة المعلومات الشخصية تلقائياً. يرجى تحديد رقم التسجيل، نوع التكوين، الدفعة والوثائق الخاصة بالملف الجديد.</span>
+						</div>
+					</div>
+				)}
 				{saved && <div className="saved">تم حفظ ملف العميل بنجاح. جارٍ الانتقال إلى ملف العميل…</div>}
 				{saveError && <div className="saved" role="alert">{saveError}</div>}
 				{medicalCertificateFeedback && <div className="certificate-feedback" role="status">{medicalCertificateFeedback}</div>}
@@ -239,15 +315,15 @@ export default function AddClient() {
 						<div className="fields">
 							<div className="field">
 								<label htmlFor="firstName">الاسم</label>
-								<input id="firstName" name="firstName" placeholder="الاسم الكامل" />
+								<input id="firstName" name="firstName" value={firstName} onChange={(e) => setFirstName(e.target.value)} placeholder="الاسم الكامل" />
 							</div>
 							<div className="field">
 								<label htmlFor="lastName">اللقب</label>
-								<input id="lastName" name="lastName" placeholder="اللقب" />
+								<input id="lastName" name="lastName" value={lastName} onChange={(e) => setLastName(e.target.value)} placeholder="اللقب" />
 							</div>
 							<div className="field">
 								<label htmlFor="phone">رقم الهاتف</label>
-								<input id="phone" name="phone" inputMode="tel" placeholder="رقم الهاتف" />
+								<input id="phone" name="phone" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="رقم الهاتف" />
 							</div>
 							<div className="field">
 								<div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
@@ -290,15 +366,15 @@ export default function AddClient() {
 							</div>
 							<div className="field">
 								<label htmlFor="birthPlace">مكان الميلاد</label>
-								<input id="birthPlace" name="birthPlace" />
+								<input id="birthPlace" name="birthPlace" value={birthPlace} onChange={(e) => setBirthPlace(e.target.value)} />
 							</div>
 							<div className="field">
 								<label htmlFor="email">البريد الإلكتروني</label>
-								<input id="email" name="email" type="email" placeholder="البريد الإلكتروني" />
+								<input id="email" name="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="البريد الإلكتروني" />
 							</div>
 							<div className="field full">
 								<label htmlFor="address">العنوان</label>
-								<input id="address" name="address" placeholder="العنوان" />
+								<input id="address" name="address" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="العنوان" />
 							</div>
 						</div>
 					</section>
@@ -308,11 +384,11 @@ export default function AddClient() {
 						<div className="fields">
 							<div className="field">
 								<label htmlFor="registrationNumber">رقم التسجيل</label>
-								<input id="registrationNumber" name="registrationNumber" />
+								<input id="registrationNumber" name="registrationNumber" value={registrationNumber} onChange={(e) => setRegistrationNumber(e.target.value)} />
 							</div>
 							<div className="field">
 								<label htmlFor="training">نوع التكوين</label>
-								<select id="training" name="training" defaultValue="B">
+								<select id="training" name="training" value={training} onChange={(e) => setTraining(e.target.value)}>
 									<option value="A">A</option>
 									<option value="A1">A1</option>
 									<option value="B">B</option>
@@ -328,7 +404,7 @@ export default function AddClient() {
 							</div>
 							<div className="field">
 								<label htmlFor="startDate">تاريخ الإيداع</label>
-								<input id="startDate" name="startDate" type="date" defaultValue={today} />
+								<input id="startDate" name="startDate" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
 							</div>
 							<div className="field">
 								<label htmlFor="stage">التقدم</label>
@@ -441,7 +517,7 @@ export default function AddClient() {
 							<Icon name="print" size={17} />
 							{isGeneratingMedicalCertificate ? 'جارٍ إنشاء الشهادة…' : 'شهادة طبية'}
 						</button>
-						<Link className="cancel-button" to="/">إلغاء</Link>
+						<Link className="cancel-button" to={duplicateFrom ? `/clients/${duplicateFrom.id}` : '/'}>إلغاء</Link>
 					</div>
 				</form>
 			</section>

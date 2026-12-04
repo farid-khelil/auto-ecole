@@ -284,6 +284,38 @@
   margin-bottom: 18px;
 }
 
+.duplicate-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  max-width: 980px;
+  background: var(--primary-tint);
+  border: 1px solid var(--primary);
+  border-radius: var(--radius-md);
+  color: var(--text-primary);
+  padding: 14px 18px;
+  margin-bottom: 18px;
+}
+
+.duplicate-banner svg {
+  color: var(--primary);
+  flex: none;
+  margin-top: 2px;
+}
+
+.duplicate-banner strong {
+  display: block;
+  font-size: 14px;
+  font-weight: 800;
+  margin-bottom: 3px;
+}
+
+.duplicate-banner span {
+  display: block;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
 /* ── Responsive ── */
 @media (max-width: 850px) {
   .add-client-content {

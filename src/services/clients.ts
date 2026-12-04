@@ -184,16 +184,21 @@ function storeArchivedClients(year: number, clients: Client[]) {
   }
 }
 
+function findClientIndexById(clients: Client[], id: string | number): number {
+  const idStr = String(id).trim();
+  const byId = clients.findIndex((c) => String(c.id).trim() === idStr);
+  if (byId !== -1) return byId;
+  return clients.findIndex((c) => c.registrationNumber && String(c.registrationNumber).trim() === idStr);
+}
+
 function findInAllArchives(id: string | number): { client: Client; year: number } | null {
   const years = getStoredArchiveYears();
   const idStr = String(id).trim();
   for (const year of years) {
     const clients = getStoredArchivedClients(year);
-    const found = clients.find(
-      (c) => String(c.id).trim() === idStr || (c.registrationNumber && String(c.registrationNumber).trim() === idStr),
-    );
-    if (found) {
-      return { client: found, year };
+    const idx = findClientIndexById(clients, idStr);
+    if (idx !== -1) {
+      return { client: clients[idx], year };
     }
   }
   return null;
@@ -210,19 +215,16 @@ function getStoredClients(): Client[] {
 }
 
 function storeClients(clients: Client[]) {
-  // Deduplicate before saving by unique ID and unique registrationNumber / name
+  // Deduplicate only by unique client ID so the same person can hold multiple profiles (e.g. courses A and B).
   const seenIds = new Set<string>();
-  const seenNames = new Set<string>();
   const uniqueClients: Client[] = [];
 
   for (const c of clients) {
     const idKey = String(c.id).trim();
-    const nameKey = (c.name || '').trim().toLowerCase();
-    if (seenIds.has(idKey) || (nameKey && seenNames.has(nameKey))) {
+    if (!idKey || seenIds.has(idKey)) {
       continue;
     }
     seenIds.add(idKey);
-    if (nameKey) seenNames.add(nameKey);
     uniqueClients.push(c);
   }
 
@@ -641,17 +643,15 @@ export const clientService = {
   },
 
   archiveClient(id: string | number, targetYear?: number): Promise<Client> {
-    const idStr = String(id).trim();
     const clients = ensureDemoClients();
-    const clientIndex = clients.findIndex(
-      (c) => String(c.id).trim() === idStr || (c.registrationNumber && String(c.registrationNumber).trim() === idStr),
-    );
+    const clientIndex = findClientIndexById(clients, id);
 
     if (clientIndex === -1) {
       return Promise.reject(new Error('تعذر العثور على ملف المتدرب في قائمة العملاء الحاليين.'));
     }
 
     const client = clients[clientIndex];
+    const targetId = String(client.id).trim();
     if (client.stage !== 'منتهي') {
       return Promise.reject(new Error('لا يمكن أرشفة ملف المتدرب إلا بعد إنهاء التكوين بنجاح (المرحلة: منتهي).'));
     }
@@ -680,7 +680,7 @@ export const clientService = {
 
     // Save to year archive
     const existingArchived = getStoredArchivedClients(year).filter(
-      (c) => String(c.id).trim() !== idStr && (!c.registrationNumber || String(c.registrationNumber).trim() !== idStr),
+      (c) => String(c.id).trim() !== targetId,
     );
     storeArchivedClients(year, [archivedClient, ...existingArchived]);
 
@@ -688,14 +688,14 @@ export const clientService = {
   },
 
   restoreClient(id: string | number): Promise<Client> {
-    const idStr = String(id).trim();
-    const archivedResult = findInAllArchives(idStr);
+    const archivedResult = findInAllArchives(id);
 
     if (!archivedResult) {
       return Promise.reject(new Error('تعذر العثور على ملف المتدرب في الأرشيف.'));
     }
 
     const { client, year } = archivedResult;
+    const targetId = String(client.id).trim();
     const historyEntry = createHistoryEntry('restore', 'تم استرجاع ملف المتدرب من الأرشيف إلى قائمة العملاء الحاليين');
     const updatedHistory = [...(client.history || []), historyEntry];
 
@@ -709,13 +709,13 @@ export const clientService = {
 
     // Remove from year archive
     const existingArchived = getStoredArchivedClients(year).filter(
-      (c) => String(c.id).trim() !== idStr && (!c.registrationNumber || String(c.registrationNumber).trim() !== idStr),
+      (c) => String(c.id).trim() !== targetId,
     );
     storeArchivedClients(year, existingArchived);
 
     // Add back to active clients
     const activeClients = ensureDemoClients().filter(
-      (c) => String(c.id).trim() !== idStr && (!c.registrationNumber || String(c.registrationNumber).trim() !== idStr),
+      (c) => String(c.id).trim() !== targetId,
     );
     storeClients([restoredClient, ...activeClients]);
 
@@ -723,24 +723,18 @@ export const clientService = {
   },
 
   find(id: string): Promise<Client | null> {
-    const idStr = String(id).trim();
     const activeClients = ensureDemoClients();
-    const foundActive = activeClients.find(
-      (client) => String(client.id).trim() === idStr || (client.registrationNumber && String(client.registrationNumber).trim() === idStr),
-    );
-    if (foundActive) {
-      return Promise.resolve(foundActive);
+    const activeIndex = findClientIndexById(activeClients, id);
+    if (activeIndex !== -1) {
+      return Promise.resolve(activeClients[activeIndex]);
     }
-    const archivedResult = findInAllArchives(idStr);
+    const archivedResult = findInAllArchives(id);
     return Promise.resolve(archivedResult ? archivedResult.client : null);
   },
 
   update(id: string, changes: Client): Promise<Client> {
-    const idStr = String(id).trim();
     const clients = ensureDemoClients();
-    const clientIndex = clients.findIndex(
-      (client) => String(client.id).trim() === idStr || (client.registrationNumber && String(client.registrationNumber).trim() === idStr),
-    );
+    const clientIndex = findClientIndexById(clients, id);
 
     if (clientIndex !== -1) {
       const oldClient = clients[clientIndex];
@@ -755,7 +749,7 @@ export const clientService = {
     }
 
     // Check if in archive
-    const archivedResult = findInAllArchives(idStr);
+    const archivedResult = findInAllArchives(id);
     if (archivedResult) {
       const { client: oldClient, year } = archivedResult;
       const newHistoryEntries = buildUpdateHistory(oldClient, changes);
@@ -763,9 +757,7 @@ export const clientService = {
       const mergedHistory = [...existingHistory, ...newHistoryEntries];
       const updatedClient = { ...oldClient, ...changes, id: oldClient.id, history: mergedHistory };
       const yearArchived = getStoredArchivedClients(year);
-      const idx = yearArchived.findIndex(
-        (c) => String(c.id).trim() === idStr || (c.registrationNumber && String(c.registrationNumber).trim() === idStr),
-      );
+      const idx = findClientIndexById(yearArchived, oldClient.id);
       if (idx !== -1) {
         yearArchived[idx] = updatedClient;
       }
@@ -778,11 +770,8 @@ export const clientService = {
 
   /** Record a payment as a single financial event, with an optional receipt note. */
   recordPayment(id: string, amount: number, note?: string): Promise<Client> {
-    const idStr = String(id).trim();
     const clients = ensureDemoClients();
-    const clientIndex = clients.findIndex(
-      (client) => String(client.id).trim() === idStr || (client.registrationNumber && String(client.registrationNumber).trim() === idStr),
-    );
+    const clientIndex = findClientIndexById(clients, id);
 
     if (!Number.isFinite(amount) || amount <= 0) return Promise.reject(new Error('يرجى إدخال مبلغ صحيح.'));
 
@@ -803,7 +792,7 @@ export const clientService = {
       return Promise.resolve(updatedClient);
     }
 
-    const archivedResult = findInAllArchives(idStr);
+    const archivedResult = findInAllArchives(id);
     if (archivedResult) {
       const { client: oldClient, year } = archivedResult;
       const paidAmount = Number(oldClient.paidAmount ?? 0) + amount;
@@ -816,9 +805,7 @@ export const clientService = {
       );
       const updatedClient = { ...oldClient, paidAmount, history: [...(oldClient.history || []), entry] };
       const yearArchived = getStoredArchivedClients(year);
-      const idx = yearArchived.findIndex(
-        (c) => String(c.id).trim() === idStr || (c.registrationNumber && String(c.registrationNumber).trim() === idStr),
-      );
+      const idx = findClientIndexById(yearArchived, oldClient.id);
       if (idx !== -1) {
         yearArchived[idx] = updatedClient;
       }
@@ -831,11 +818,8 @@ export const clientService = {
 
   /** Add a manual admin note to the client's history journal. */
   addNote(id: string, noteText: string): Promise<Client> {
-    const idStr = String(id).trim();
     const clients = ensureDemoClients();
-    const clientIndex = clients.findIndex(
-      (client) => String(client.id).trim() === idStr || (client.registrationNumber && String(client.registrationNumber).trim() === idStr),
-    );
+    const clientIndex = findClientIndexById(clients, id);
 
     if (clientIndex !== -1) {
       const oldClient = clients[clientIndex];
@@ -848,16 +832,14 @@ export const clientService = {
       return Promise.resolve(updatedClient);
     }
 
-    const archivedResult = findInAllArchives(idStr);
+    const archivedResult = findInAllArchives(id);
     if (archivedResult) {
       const { client: oldClient, year } = archivedResult;
       const entry = createHistoryEntry('note', noteText, { note: noteText });
       const updatedHistory = [...(oldClient.history || []), entry];
       const updatedClient = { ...oldClient, history: updatedHistory };
       const yearArchived = getStoredArchivedClients(year);
-      const idx = yearArchived.findIndex(
-        (c) => String(c.id).trim() === idStr || (c.registrationNumber && String(c.registrationNumber).trim() === idStr),
-      );
+      const idx = findClientIndexById(yearArchived, oldClient.id);
       if (idx !== -1) {
         yearArchived[idx] = updatedClient;
       }
@@ -870,15 +852,12 @@ export const clientService = {
 
   /** Permanently delete a client by ID. */
   delete(id: string): Promise<void> {
-    const idStr = String(id).trim();
     const clients = ensureDemoClients();
-    const filtered = clients.filter(
-      (c) => String(c.id).trim() !== idStr && !(c.registrationNumber && String(c.registrationNumber).trim() === idStr),
-    );
-    if (filtered.length === clients.length) {
+    const clientIndex = findClientIndexById(clients, id);
+    if (clientIndex === -1) {
       return Promise.reject(new Error('تعذر العثور على العميل.'));
     }
-    storeClients(filtered);
+    storeClients(clients.filter((_, idx) => idx !== clientIndex));
     return Promise.resolve();
   },
 };
