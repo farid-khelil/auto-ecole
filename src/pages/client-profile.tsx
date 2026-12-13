@@ -6,6 +6,7 @@ import DocumentPreviewModal from '../components/DocumentPreviewModal.tsx';
 import ProfileHeader from '../components/client-profile/ProfileHeader';
 import ProfileMainContent, { type HistoryFilter } from '../components/client-profile/ProfileMainContent';
 import { clientService, TRAINING_STAGES, type Client } from '../services/clients';
+import { getNextStage } from '../services/candidates-lists';
 import { createInitialAttendanceCard, getLatestExam, type AttendanceCard as AttendanceCardType } from '../services/attendance';
 import { downloadMedicalCertificatePdf, generateMedicalCertificatePdf, type MedicalCertData } from '../services/medical-cert';
 import { getConvocationLetterHtml, downloadConvocationLetter, hourToArabic } from '../services/convocation-letter';
@@ -59,6 +60,20 @@ function toClient(data: Partial<Client>, id: string): Client {
 		history: data.history || [],
 		photo,
 	};
+}
+
+function hasNewlyPassedExam(
+	previousAttendance?: AttendanceCardType,
+	nextAttendance?: AttendanceCardType
+): boolean {
+	const nextExams = nextAttendance?.exams || [];
+	const prevExams = previousAttendance?.exams || [];
+	return nextExams.some((exam, index) => {
+		if (exam.observation !== 'ناجح') return false;
+		const previousExam =
+			prevExams.find((prev) => prev.num === exam.num) ?? prevExams[index];
+		return previousExam?.observation !== 'ناجح';
+	});
 }
 
 function editableValues(client: Client) {
@@ -567,24 +582,17 @@ export default function ClientProfile() {
 		setIsEditing(false);
 	}
 
-	function getNextStage(currentStage?: string): string {
-		if (currentStage === 'قانون المرور') return 'مناورات';
-		if (currentStage === 'مناورات') return 'سياقة عامة';
-		if (currentStage === 'سياقة عامة') return 'منتهي';
-		return 'منتهي';
-	}
-
 	async function saveChanges() {
 		if (!client || !draft || !isDirty) return;
 		setIsSaving(true);
 		setSaveError('');
 		setAdvanceNotice('');
 		try {
-			// Check if any exam is now ناجح and client should advance stage
-			const hasPassedExam = draft.attendance?.exams.some((e) => e.observation === 'ناجح') ?? false;
+			// Advance stage only when an exam newly changes to ناجح in this edit.
+			const newlyPassedExam = hasNewlyPassedExam(client.attendance, draft.attendance);
 			const currentStage = draft.stage || 'قانون المرور';
 			const nextStage = getNextStage(currentStage);
-			const shouldAdvance = hasPassedExam && nextStage !== currentStage && draft.stage === client.stage;
+			const shouldAdvance = newlyPassedExam && nextStage !== currentStage && draft.stage === client.stage;
 
 			const finalDraft = shouldAdvance ? { ...draft, stage: nextStage } : draft;
 

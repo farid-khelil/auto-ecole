@@ -171,11 +171,12 @@ export default function CandidateListDetailsPage() {
 
         updatedResults[candidateId] = result;
         const storedClient = allClients.find((client) => String(client.id) === candidateId) || candidate;
+        const currentStage = storedClient.stage || candidate.stage || 'قانون المرور';
         const clientWithResult = applyExamResultToClient(
           storedClient,
           examDate,
           result,
-          candidate.stage || 'قانون المرور'
+          currentStage
         );
         const savedClient = await clientService.update(candidateId, clientWithResult);
         updatedClientsById.set(candidateId, savedClient);
@@ -1045,7 +1046,7 @@ export default function CandidateListDetailsPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {list.candidates.map((c, idx) => {
+                  {currentCandidates.map((c, idx) => {
                     const cIdStr = String(c.id);
                     const currentRes = modalResults[cIdStr] || '';
                     const curStage = c.stage || 'قانون المرور';

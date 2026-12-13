@@ -7,7 +7,9 @@ import {
   createInitialAttendanceCard,
 } from '../services/attendance';
 import { AttendancePage1Svg, AttendancePage2Svg } from './AttendanceCardSvgs';
+import ExaminerCombobox from './ExaminerCombobox.tsx';
 import Icon from './Icon.tsx';
+import { examinerService } from '../services/examiners';
 import {
   scheduleService,
   type CommonSession,
@@ -44,6 +46,7 @@ export default function AttendanceCard({
   const [drawerTab, setDrawerTab] = useState<'driving' | 'code' | 'exams'>('driving');
   const [commonSessions, setCommonSessions] = useState<CommonSession[]>([]);
   const [clientExams, setClientExams] = useState<ExamSessionAppointment[]>([]);
+  const [registeredExaminers, setRegisteredExaminers] = useState<string[]>([]);
   const [zoomMode, setZoomMode] = useState<'auto' | '100%' | '75%' | '50%'>('auto');
   const [fitScale, setFitScale] = useState(1);
   const viewportRef = useRef<HTMLDivElement>(null);
@@ -102,13 +105,23 @@ export default function AttendanceCard({
     void Promise.all([
       scheduleService.getCommonSessions(),
       scheduleService.getExamsForClient(client.id),
-    ]).then(([sessions, exams]) => {
+      examinerService.list(),
+    ]).then(([sessions, exams, examiners]) => {
       setCommonSessions(sessions);
       setClientExams(exams);
+      setRegisteredExaminers(examiners);
     }).catch((error) => {
       console.error('Failed to load shared sessions:', error);
     });
   }, [client.id, drawerOpen]);
+
+  function handleAddExaminer(name: string) {
+    setRegisteredExaminers(examinerService.add(name));
+  }
+
+  function handleRemoveExaminer(name: string) {
+    setRegisteredExaminers(examinerService.remove(name));
+  }
 
   function updateField<K extends keyof AttendanceCardType>(field: K, value: AttendanceCardType[K]) {
     const updated: AttendanceCardType = {
@@ -496,13 +509,13 @@ export default function AttendanceCard({
                         </select>
                       </td>
                       <td>
-                        <input
-                          type="text"
-                          className="drawer-input"
+                        <ExaminerCombobox
                           value={exam.examiner || ''}
-                          onChange={(e) => updateExam(exam.num, { examiner: e.target.value })}
-                          placeholder="اسم الممتحن"
-                          style={{ width: '100%' }}
+                          examiners={registeredExaminers}
+                          onChange={(examiner) => updateExam(exam.num, { examiner })}
+                          onAddExaminer={handleAddExaminer}
+                          onRemoveExaminer={handleRemoveExaminer}
+                          placeholder="ابحث أو اختر الممتحن..."
                         />
                       </td>
                       <td>
